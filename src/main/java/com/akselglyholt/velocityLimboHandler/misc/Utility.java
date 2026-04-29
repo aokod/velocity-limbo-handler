@@ -1,24 +1,20 @@
 package com.akselglyholt.velocityLimboHandler.misc;
 
 import com.akselglyholt.velocityLimboHandler.VelocityLimboHandler;
-import com.akselglyholt.velocityLimboHandler.misc.MessageFormatter;
+import com.akselglyholt.velocityLimboHandler.messages.Messages;
 import com.velocitypowered.api.proxy.Player;
 import com.velocitypowered.api.proxy.server.RegisteredServer;
-import dev.dejvokep.boostedyaml.route.Route;
-import net.kyori.adventure.text.Component;
-import net.kyori.adventure.text.minimessage.MiniMessage;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 import java.lang.reflect.Method;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
 public class Utility {
-    private static final MiniMessage miniMessage = MiniMessage.miniMessage();
-    private static final String welcomeMsg = VelocityLimboHandler.getMessageConfig().getString(Route.from("welcomeMessage"));
     private static final Map<Class<?>, Method> IS_MAINTENANCE_NO_ARG_CACHE = new ConcurrentHashMap<>();
     private static final Map<Class<?>, Method> IS_MAINTENANCE_STRING_CACHE = new ConcurrentHashMap<>();
     private static final Map<Class<?>, Method> GET_SERVER_CACHE = new ConcurrentHashMap<>();
@@ -33,22 +29,26 @@ public class Utility {
 
     // Method with a specified reason
     public static void sendWelcomeMessage(Player player, String reason) {
-        if (reason == null) reason = "unknown";
+        if (player == null) return;
+        if (VelocityLimboHandler.getInstance() == null) return;
+        var configManager = VelocityLimboHandler.getConfigManager();
+        if (configManager == null) return;
+        Messages messages = configManager.getMessages();
+        if (messages == null) return;
 
-        Component message = switch (reason.toLowerCase()) {
-            case "afk" ->
-                    miniMessage.deserialize("<yellow>⏳ You were inactive for too long and moved to Limbo.</yellow>\n" +
-                            "<gray>You will be reconnected when you interact with the game.</gray>");
-            case "server-restart" ->
-                    miniMessage.deserialize("<red>🔄 The server is restarting, so you have been moved to Limbo.</red>\n" +
-                            "<gray>You will be reconnected automatically when the server is back.</gray>");
-            case "connection-issue" ->
-                    miniMessage.deserialize("<dark_red>⚠ You had connection issues and were placed in Limbo.</dark_red>\n" +
-                            "<gray>Try reconnecting or wait for a stable connection.</gray>");
-            default -> miniMessage.deserialize(MessageFormatter.formatMessage(welcomeMsg, player));
+        if (reason == null) reason = "unknown";
+        String subKey = switch (reason.toLowerCase(Locale.ROOT)) {
+            case "afk" -> "limbo.welcome.afk";
+            case "server-restart" -> "limbo.welcome.serverRestart";
+            case "connection-issue" -> "limbo.welcome.connectionIssue";
+            default -> "limbo.welcome.default";
         };
 
-        player.sendMessage(message);
+        if (!Messages.isBlankMessage(messages.raw(subKey))) {
+            messages.send(player, subKey, Messages.ph("player", player.getUsername()));
+        } else {
+            messages.send(player, "limbo.welcome.default", Messages.ph("player", player.getUsername()));
+        }
     }
 
 

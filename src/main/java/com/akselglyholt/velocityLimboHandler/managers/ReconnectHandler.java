@@ -2,6 +2,7 @@ package com.akselglyholt.velocityLimboHandler.managers;
 
 import com.akselglyholt.velocityLimboHandler.auth.AuthManager;
 import com.akselglyholt.velocityLimboHandler.config.ConfigManager;
+import com.akselglyholt.velocityLimboHandler.messages.Messages;
 import com.akselglyholt.velocityLimboHandler.misc.MessageFormatter;
 import com.akselglyholt.velocityLimboHandler.misc.Utility;
 import com.akselglyholt.velocityLimboHandler.storage.PlayerManager;
@@ -10,7 +11,6 @@ import com.velocitypowered.api.proxy.Player;
 import com.velocitypowered.api.proxy.server.RegisteredServer;
 import com.velocitypowered.api.proxy.server.ServerPing;
 import net.kyori.adventure.text.Component;
-import net.kyori.adventure.text.minimessage.MiniMessage;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 
 import java.util.Optional;
@@ -21,7 +21,6 @@ public class ReconnectHandler {
     private final AuthManager authManager;
     private final ConfigManager configManager;
     private final Logger logger;
-    private final MiniMessage miniMessage = MiniMessage.miniMessage();
 
     public ReconnectHandler(PlayerManager playerManager, AuthManager authManager, ConfigManager configManager, Logger logger) {
         this.playerManager = playerManager;
@@ -40,6 +39,8 @@ public class ReconnectHandler {
         if (playerManager.isPlayerConnecting(player)) return false;
 
         playerManager.setPlayerConnecting(player, true);
+
+        Messages messages = configManager.getMessages();
 
         // If enabled, check if a server responds to pings before connecting, asynchronously
         previousServer.ping().whenComplete((ping, throwable) -> {
@@ -65,7 +66,6 @@ public class ReconnectHandler {
 
             // Check if maintenance mode is enabled on Backend Server
             if (Utility.isServerInMaintenance(previousServer.getServerInfo().getName())) {
-                // Check if the user has bypass permission for Maintenance or is admin
                 if (player.hasPermission("maintenance.admin")
                         || player.hasPermission("maintenance.bypass")
                         || player.hasPermission("maintenance.singleserver.bypass." + previousServer.getServerInfo().getName())
@@ -96,36 +96,33 @@ public class ReconnectHandler {
                         result.getStatus()));
 
                 if (connectionThrowable != null) {
-                    // Get the error message from throwable
                     String errorMessage = connectionThrowable.getMessage();
                     if (errorMessage == null) errorMessage = "";
 
-                    // Also check the result component if available
                     String reasonFromComponent = "";
                     if (result.getReasonComponent().isPresent()) {
                         reasonFromComponent = PlainTextComponentSerializer.plainText().serialize(result.getReasonComponent().get());
                     }
 
-                    // Check both the throwable message and the component reason
                     String combinedErrorMessage = (errorMessage + " " + reasonFromComponent).toLowerCase();
 
-                    // Notify user of their issue, and them to issue list
-                    if (playerConnectIssue(player, combinedErrorMessage)) return;
+                    if (playerConnectIssue(player, combinedErrorMessage, messages)) return;
 
-                    // Handle any other connection errors
-                    player.sendMessage(miniMessage.deserialize("<red>❌ Failed to connect: " + (errorMessage.isEmpty() ? reasonFromComponent : errorMessage) + "</red>"));
+                    String detail = errorMessage.isEmpty() ? reasonFromComponent : errorMessage;
+                    Component fallback = messages.parseResolved("&cFailed to connect.");
+                    player.sendMessage(messages.disconnect(fallback, "queue.connectFailedKick",
+                            Messages.ph("reason", detail)));
                 } else {
-                    // Handle case where we have a result but no throwable
                     Optional<Component> reasonComponent = result.getReasonComponent();
 
                     if (reasonComponent.isPresent()) {
                         String reason = PlainTextComponentSerializer.plainText().serialize(reasonComponent.get()).toLowerCase();
 
-                        // Notify user of their issue, and them to issue list
-                        if (playerConnectIssue(player, reason)) return;
+                        if (playerConnectIssue(player, reason, messages)) return;
 
-                        // Handle any other connection errors
-                        player.sendMessage(miniMessage.deserialize("<red>❌ Failed to connect: " + reason + "</red>"));
+                        Component fallback = messages.parseResolved("&cFailed to connect.");
+                        player.sendMessage(messages.disconnect(fallback, "queue.connectFailedKick",
+                                Messages.ph("reason", reason)));
                     }
                 }
             }));
@@ -134,29 +131,21 @@ public class ReconnectHandler {
         return true;
     }
 
-    private boolean playerConnectIssue(Player player, String reason) {
+    private boolean playerConnectIssue(Player player, String reason, Messages messages) {
         if (reason.contains("ban") || reason.contains("banned")) {
             String formattedMsg = MessageFormatter.formatMessage(configManager.getBannedMsg(), player);
+            player.sendMessage(MessageFormatter.formatToComponent(formattedMsg, player, null));
 
-            player.sendMessage(miniMessage.deserialize(formattedMsg));
-
-            // Mark them with an issue instead of kicking
             playerManager.addPlayerWithIssue(player, "banned");
-
-            // Remove them from the reconnection queue to avoid blocking others
             playerManager.removePlayerFromQueue(player);
             return true;
         }
 
         if (reason.contains("whitelist") || reason.contains("not whitelisted")) {
             String formattedMsg = MessageFormatter.formatMessage(configManager.getWhitelistedMsg(), player);
+            player.sendMessage(MessageFormatter.formatToComponent(formattedMsg, player, null));
 
-            player.sendMessage(miniMessage.deserialize(formattedMsg));
-
-            // Mark them with an issue instead of kicking
             playerManager.addPlayerWithIssue(player, "not_whitelisted");
-
-            // Remove them from the reconnection queue to avoid blocking others
             playerManager.removePlayerFromQueue(player);
             return true;
         }

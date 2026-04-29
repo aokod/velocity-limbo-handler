@@ -1,26 +1,184 @@
-file-version: 3
+file-version: 6
 
-# You can change all messages inside this file.
-# Messages use minimessage format: https://docs.advntr.dev/minimessage/index.html
+# Defaults use & color codes. MiniMessage tags (e.g. <click:...>) also work.
+# Placeholders use <name>. Set any key to "" to send nothing for that message.
+# Join greetings for cracked players: use cracked*Limbo / cracked*Backend for per-gate text, or the shorter cracked* key for both.
+# [queue-position] is accepted as an alias for <queue_position>.
 
-# Messages can include placeholders such as:
-# [queue-position] which will display queue position
+general:
+  commandBlocked: "&cCommands are disabled on this server!"
 
-# These messages are for errors under reconnection, such as not whitelisted or banned.
-bannedMessage: "<red>⛔ You are banned from that server.</red>"
-notWhitelisted: "<red>⚠ You are not whitelisted on that server.</red>"
+queue:
+  joinedPosition: "&eYou are in the queue. Position: <queue_position>"
+  positionUpdate: "&eQueue position: <queue_position>"
+  bannedKick: "&cYou are banned from that server."
+  notWhitelistedKick: "&cYou are not whitelisted on that server."
+  maintenanceKick: "&cThe server you're trying to connect to is in maintenance mode."
+  connectFailedKick: "&cFailed to connect: <reason>"
 
-maintenanceMode: "<red>The server you're trying to connect to is currently in maintenance mode! You will be reconnected once it's available again."
+limbo:
+  welcome:
+    default: "&9You were sent to Limbo.\n&7You will be reconnected when the system allows."
+    afk: ""
+    serverRestart: ""
+    connectionIssue: ""
 
-# This is the message being sent as a notification to the player about their position in the queue
-queuePosition: "<yellow>Queue position: [queue-position]"
+join:
+  greeting:
+    premium: ""
+    disabledRoute: ""
+    # Cracked paths: gate-specific keys win when non-empty; otherwise the base key below is used.
+    # Placeholders: <username>, <player>, <route>, <gate> (limbo | backend — where auth runs for this player)
+    crackedRegistered: ""
+    crackedRegisteredLimbo: ""
+    crackedRegisteredBackend: ""
+    crackedUnregistered: ""
+    crackedUnregisteredLimbo: ""
+    crackedUnregisteredBackend: ""
+    crackedOnPremiumName: ""
+    crackedOnPremiumNameLimbo: ""
+    crackedOnPremiumNameBackend: ""
 
-# The notification the user gets of their position in the queue when joining.
-# This is separate from the welcomeMessage, as the queue is toggleable.
-queuePositionJoin: "<yellow>You are in the queue. Position: [queue-position]"
+auth:
+  preLogin:
+    invalidUsername: "&cYour username contains invalid characters. Only letters, numbers, and underscores are allowed (3-16 chars)."
+    premiumOnlyMojangDisabled: "&cThis server is premium-only, but premium verification is disabled. Ask an admin to re-enable the Mojang lookup."
+    premiumOnlyRejectCracked: "&cThis server only accepts premium Minecraft accounts."
+    mojangVerifyFailedRetry: "&cCould not verify your account with Mojang. Please try again in a moment."
+    mojangUnreachablePremiumConfirm: "&cMojang is currently unreachable, so we can't confirm your premium account. Please try again shortly."
+    nameRegisteredProtected: "&cThe name &f<username>&c is already registered on this server."
+    nameConflict: "&cThe name &f<username>&c cannot be used on this server."
+    profileRewriteFailed: "&cCould not finalize your connection after login. Please disconnect and try again."
+    gamertagAssigned: "&eThe name you submitted was already taken. You've been given &f<gamertag>&e instead. You can keep this name by registering."
 
-# Welcome messages
-welcomeMessage: "<blue>🌌 You were sent to Limbo.</blue> \n<gray>You will be reconnected when the system allows.</gray>"
+  prompt:
+    login: "&6Please log in with &f/login <password>&6 within <timeout_seconds> seconds."
+    register: "&6Please register with &f/register <password> <password> [email]&6 within <timeout_seconds> seconds."
+    registerReminder: "&7You joined with the name &f<username>&7. Keep using it to log in next time."
+    totpAfterPassword: "&7You will be asked for a 2FA code after your password."
+    optionalLogin: "&7Welcome back, <username>. Use &f/login <password>&7 if you want to refresh your trusted session."
+    optionalRegister: "&7You are playing as &f<username>&7. Use &f/register <password> <password>&7 to claim this name."
+    rememberDevice: "&7Type &f/remember yes&7 or &f/remember no&7 to trust this device for faster logins."
 
-# Command blocking
-commandBlocked: "<red>Commands are disabled on this server!</red>"
+  session:
+    trustedWelcome: "&aWelcome back, <username>. Logged in automatically via trusted session."
+    unauthTimeoutKick: "&cYou took too long to authenticate. Please reconnect and try again."
+    premiumTakeoverNotice: "&eHeads up: &7a cracked account was holding &f<username>&7. As the Mojang owner you now control it; the previous credentials have been cleared."
+    authenticateFirst: "&cPlease authenticate first. Use /login or /register."
+
+  gate:
+    premiumOnly: "&cThis server is premium-only; your Minecraft account handles sign-in."
+    disabledRegister: "&cThis server has authentication disabled. There is nothing to register."
+    disabledManage: "&cThis server has authentication disabled; there is no account to manage."
+    limboOnly: "&cYou can only authenticate from the limbo server."
+    managementLimboOnly: "&cAccount management is only available from the limbo server on this route."
+
+  login:
+    playersOnly: "&cOnly players can use /login."
+    finishTotpFirst: "&eFinish 2FA with &f/2fa code&e."
+    alreadyLoggedIn: "&eYou are already logged in."
+    usage: "&cUsage: /login <password>"
+    noAccount: "&cNo account with that username. Try &f/register&c."
+    premiumUseClient: "&eThis account is linked to a premium Minecraft profile; connect with the official client to log in automatically."
+    lockedOut: "&cToo many failed attempts. Wait a few minutes before trying again."
+    fail: "&cIncorrect password. Attempts left: <attempts>"
+    promptTotp: "&ePassword accepted. Enter your 2FA code with &f/2fa code&e."
+    success: "&aLogged in."
+
+  register:
+    playersOnly: "&cOnly players can use /register."
+    alreadyLinkedPremium: "&cYour account is already linked to a premium Minecraft profile."
+    alreadyLoggedIn: "&eYou are already logged in."
+    usage: "&cUsage: /register <password> <password> [email]"
+    mismatch: "&cPasswords do not match."
+    weak: "&cPassword must be at least 8 characters and contain a letter and a digit."
+    success: "&aAccount created. Welcome, <username>."
+    errors:
+      usernameTaken: "&cThat username is already registered. Use &f/login&c if it's yours."
+      nameReserved: "&cThat username is reserved and cannot be registered."
+      alreadyRegistered: "&cYour UUID already has an account. Try &f/login&c."
+      emailRequired: "&cAn email address is required to register on this server."
+      invalidUsername: "&cYour username has invalid characters; please reconnect with a valid name."
+      invalidEmail: "&cThat email address does not look valid."
+      generic: "&cRegistration failed: <error>"
+
+  logout:
+    playersOnly: "&cOnly players can use /logout."
+    notLoggedIn: "&eYou are not currently logged in."
+    noAccount: "&eYou do not have a password account to log out of."
+    success: "&aYou have been logged out."
+
+  remember:
+    playersOnly: "&cOnly players can manage trusted sessions."
+    notLoggedIn: "&cYou must be logged in first."
+    usage: "&eUsage: /remember yes | no | forget"
+    yes: "&aThis device is now trusted. You won't need to /login again for a while."
+    no: "&eOkay, we won't remember this device."
+    forget: "&aAll trusted sessions for your account have been revoked."
+
+  changepassword:
+    playersOnly: "&cOnly players can change their password."
+    notLoggedIn: "&cYou must be logged in first."
+    usage: "&cUsage: /changepassword <current> <new>"
+    premiumOnly: "&cOnly cracked accounts have passwords to change."
+    wrongOld: "&cCurrent password is incorrect."
+    weakNew: "&cNew password must be at least 8 characters and contain a letter and a digit."
+    success: "&aPassword updated."
+
+  email:
+    playersOnly: "&cOnly players can manage their email."
+    notLoggedIn: "&cYou must be logged in first."
+    premiumOnly: "&cOnly cracked accounts can store an email address."
+    showNone: "&eCurrent email: &7none &8(&7/email set <address> &8| &7/email clear&8)"
+    showSet: "&eCurrent email: &f<email> &8(&7/email set <address> &8| &7/email clear&8)"
+    setUsage: "&cUsage: /email set <address>"
+    setInvalid: "&cThat email address does not look valid."
+    setSuccess: "&aEmail updated."
+    clearSuccess: "&aEmail cleared."
+    usage: "&cUsage: /email | /email set <address> | /email clear"
+
+  twoFactor:
+    playersOnly: "&cOnly players can use /2fa."
+    notLoggedIn: "&cYou must be logged in."
+    usage: "&e/2fa enable | /2fa confirm <code> | /2fa disable <code> | /2fa <code>"
+    confirmUsage: "&cUsage: /2fa confirm <code>"
+    disableUsage: "&cUsage: /2fa disable <code>"
+    premiumBlocked: "&cOnly cracked accounts can manage 2FA here."
+    enableStarted: "&a2FA setup started."
+    enableSecret: "&7Secret: &f<secret>"
+    enableProvisioning: "&7Provisioning URI: &f<provisioning>"
+    enableHint: "&eThen confirm with &f/2fa confirm code&e to activate."
+    noPendingSetup: "&cNo pending 2FA setup. Run &f/2fa enable&c first."
+    confirmFail: "&cIncorrect code. Try again."
+    confirmSuccess: "&a2FA activated. You'll be asked for a code on future logins."
+    notEnabled: "&e2FA is not currently enabled."
+    disableFail: "&cIncorrect code."
+    disableSuccess: "&a2FA disabled."
+    notAwaitingTotp: "&c2FA is not currently being requested."
+    verifyFail: "&cIncorrect 2FA code. Attempts left: <attempts>"
+
+admin:
+  vlh:
+    noPermission: "&cYou do not have permission to use this command."
+    noReloadPermission: "&cYou do not have permission to reload VelocityLimboHandler."
+    noStatusPermission: "&cYou do not have permission to view status."
+    noQueuePermission: "&cYou do not have permission to view queue status."
+    reloadSuccess: "&aReload complete. &7Configuration, messages, and task schedules were refreshed."
+    reloadFail: "&cReload failed: &7<error>"
+    border: "&8&m------------------------------"
+    statusTitle: "&b&lVelocity Limbo Handler Status"
+    statusLimbo: "&7• &eLimbo server: &f<server>"
+    statusQueueEnabled: "&7• &eQueue system: <queue_state>"
+    statusQueuedServers: "&7• &eQueued servers: &f<count>"
+    statusQueuedPlayers: "&7• &eQueued players: &f<count>"
+    queueOverviewTitle: "&b&lQueue Overview"
+    queueOverviewRow: "&7• &b<server>&7: &f<player_count> &8<player_label>"
+    queueOverviewEmpty: "&eNo servers currently have queued players."
+    queueServerTitle: "&b&lQueue for <server>"
+    queueServerEmpty: "&eNo queued players for server: &f<server>"
+    queueRow: "&7<position>. &b<name> &8(&f<uuid>&8)"
+    pagination: "&7Page &f<current_page>&7/&f<total_pages>"
+    usageHeader: "&eUsage: &f/vlh reload | status | queue [server] [page]"
+    usageReload: "&b[reload]&7 — reload VLH"
+    usageStatus: "&b[status]&7 — runtime status"
+    usageQueue: "&b[queue]&7 — queue status"

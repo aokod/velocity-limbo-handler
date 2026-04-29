@@ -1,11 +1,11 @@
-file-version: 6
+file-version: 11
 
 # Server configs - These are settings you need to change!
 # The name of the limbo server in your velocity network
 limbo-name: limbo # Default "limbo"
 
 # Direct-connect-server is the name of the server you want players to connect to if they connected directly to the server in the velocity network
-direct-connect-server: lobby # Default "lobby"
+direct-connect-server: creative # Default "creative"
 
 # How often the server should check if it can connect
 task-interval: 3000 # The time in milliseconds (Default: 3000)
@@ -14,5 +14,189 @@ task-interval: 3000 # The time in milliseconds (Default: 3000)
 queue-enabled: true # Should players be reconnected through a queue (Default: true)
 queue-notify-interval: 30 # The time in seconds (Default: 30)
 
+# Milliseconds to wait after the first ServerPostConnectEvent (backend JoinGame received) before
+# sending this plugin's join-time chat (route greetings and auth prompts). This is the anchor point
+# recommended by Velocity maintainers (PaperMC/Velocity#1102) for side-stepping the
+# CONFIGURATION -> PLAY state race that causes messages to be dropped when ViaVersion is present.
+# A small cushion (250 ms) lets the client finish transitioning into PLAY and lets ViaVersion
+# finish translating that transition for cross-version clients. Queue registration and auth timers
+# still run immediately at PostLogin. Set to 0 for immediate delivery on backend arrival.
+join-message-delay-ms: 250
+
 # A list of disabled commands, which will not work inside the Limbo server. Recommended commands are ones that the player can use to transfer server, like /server or /hub
 disabled-commands: ["server", "lobby", "hub"]
+
+# -----------------------------------------------------------------------------
+# Authentication and storage configuration.
+# -----------------------------------------------------------------------------
+
+# Branding that shows up in authenticator apps when a player enables 2FA.
+server-name: "Creative Network"
+
+# Database backend for account storage.
+#   type: "h2"   - embedded, zero-ops. Stores the file at h2-file (relative to the plugin data dir).
+#   type: "mysql" - external MySQL 8+ server. Credentials come from the mysql section.
+storage:
+  type: h2
+  h2-file: auth
+  pool-size: 6
+  mysql:
+    host: localhost
+    port: 3306
+    database: velocity_auth
+    user: velocity
+    password: ""
+
+# -----------------------------------------------------------------------------
+# Per-route authentication policies.
+# -----------------------------------------------------------------------------
+# Each route is matched by the hostname the player connected to (authoritative) or,
+# as a fallback, by the resolved target server name from routing.hostnames below.
+# The first matching route wins; if nothing matches, the implicit "default" route is used.
+#
+# Every named route inherits every field from "default" recursively. You only need to
+# list overrides in a named route - e.g. flipping just cracked.unregistered.gate to
+# backend is enough to run /register on the target server while keeping everything else.
+#
+# The policy is described along two orthogonal axes:
+#
+#   premium.only: true          - reject any non-Mojang-verified connection at pre-login.
+#
+#   cracked.enabled: false      - no proxy-side auth for cracked clients at all. They
+#                                 are forced to offline mode and pass through with no
+#                                 account row. Commands are not gated.
+#
+# When cracked.enabled is true, the two sub-blocks control what happens to cracked
+# players independently based on whether they already have an account in the DB:
+#
+#   cracked.registered.gate     - limbo | backend. Where the gate runs before /login.
+#                                 limbo: player is rerouted to the limbo server (current
+#                                        behaviour).
+#                                 backend: player lands on their target server and runs
+#                                          /login there.
+#   cracked.registered.required - true: /login is mandatory before commands/gameplay.
+#                                 false: trusted-session is consulted; if none, the
+#                                        player is still marked authenticated and has
+#                                        to use /login voluntarily.
+#
+#   cracked.unregistered.gate     - limbo | backend. Where /register runs for new players.
+#   cracked.unregistered.required - true: /register is mandatory before gameplay.
+#                                   false: the player can play freely; /register is an
+#                                          opt-in for trusted-session perks and a
+#                                          persistent identity.
+auth-routes:
+  default:
+    premium:
+      only: false
+    cracked:
+      enabled: true
+      registered:
+        gate: limbo
+        required: true
+      unregistered:
+        gate: limbo
+        required: true
+    # When the Mojang owner of a name arrives and a cracked account is already holding
+    # that name in the DB, transfer the row to the premium UUID and wipe the previous
+    # password/email/TOTP/trusted sessions. Destructive by design; default off.
+    allow-premium-takeover: false
+    mojang:
+      # Master switch. Disabling means everyone is treated as cracked.
+      enabled: true
+      # When true, Mojang-premium names are promoted to forceOnlineMode() so cracked
+      # clients cannot impersonate them. Set to false to let cracked clients present
+      # Mojang names as-is (useful for Eaglercraft-style servers).
+      enforce-premium: true
+      # Only consulted when enforce-premium=false: block a cracked connection if the
+      # Mojang-owned name it submitted is already registered in the DB.
+      premium-name-protection: true
+      cache-minutes: 30
+      timeout-ms: 1500
+      # offline -> on a transient Mojang error, treat as cracked and let them in
+      # reject  -> on a transient error, kick with a retry message
+      fallback-on-error: offline
+    # Optional per-route rules for *offline* username conflicts. Rules are evaluated
+    # top-down; the first non-`skip` action wins:
+    #
+    #   when-registered-cracked - the name already has a *cracked* row in accounts.
+    #   when-premium-name-seen  - Mojang owns the name and a *premium* row exists
+    #                             for that name on this proxy.
+    #   when-any-name-seen      - any row exists for that name (premium or cracked).
+    #   when-mojang-premium     - Mojang owns the name (no DB requirement).
+    #
+    # Each rule accepts:
+    #   action: rename | deny | allow | skip   (default: skip)
+    #
+    # When mojang.enforce-premium is true, Mojang-owned names skip rename/allow from
+    # this table and are promoted to forceOnlineMode() so the real owner is never
+    # gamertag-renamed; `deny` still applies.
+    #
+    # Omitting this block falls back to a legacy table synthesized from
+    # mojang.enforce-premium / mojang.premium-name-protection so upgrades are
+    # silent. When the block is set, those legacy fields are ignored.
+#    username-conflicts:
+#      when-registered-cracked: { action: skip }
+#      when-premium-name-seen:  { action: skip }
+#      when-any-name-seen:      { action: skip }
+#      when-mojang-premium:     { action: skip }
+    session:
+      enabled: true
+      ttl-days: 7
+      bind-ip: true
+      use-eagler-cookie: true
+      prompt-remember-me: true
+    argon2:
+      memory-kb: 65536
+      iterations: 3
+      parallelism: 2
+    limits:
+      max-login-attempts: 5
+      lockout-seconds: 300
+      # Kick unauthenticated players who sit in the gate this long. 0 disables the timeout.
+      unauth-kick-timeout: 90
+    require-email: false
+
+  # Example: hybrid Eagler lobby. Already-registered cracked players are sent to limbo
+  # to /login (prevents impersonation by random clients), but first-time visitors land
+  # on the backend and can play immediately - /register is offered but optional.
+  # Combined with allow-premium-takeover=true and an allow-leaning conflict table,
+  # cracked and premium players happily coexist on Mojang-owned names with first-comer
+  # wins.
+#  eagler:
+#    hostnames: ["eagler.example.org"]
+#    allow-premium-takeover: true
+#    cracked:
+#      registered:
+#        gate: limbo
+#        required: true
+#      unregistered:
+#        gate: backend
+#        required: false
+#    username-conflicts:
+#      # Block cracked impersonation of an existing premium row, but let cracked
+#      # clients pick up any other Mojang-owned name that is not already claimed
+#      # locally.
+#      when-premium-name-seen: { action: deny }
+#      when-mojang-premium:    { action: allow }
+
+  # Example: a pure passthrough - no proxy-side auth at all.
+#  guest:
+#    servers: ["guest"]
+#    cracked:
+#      enabled: false
+
+  # Example: a premium-only subdomain. Offline / cracked are denied outright.
+#  premium:
+#    hostnames: ["premium.example.org"]
+#    premium:
+#      only: true
+
+# Post-authentication routing. These are evaluated in order, and the first hit wins:
+#   1. hostnames: map of hostname -> server-name. Authoritative; overrides Velocity's forced-hosts.
+#   2. Velocity's own [forced-hosts] block.
+#   3. The player's last-known backend server (stored in the DB).
+#   4. default-server.
+routing:
+  default-server: creative
+  hostnames:
+    "play.tfreedom.org": tf

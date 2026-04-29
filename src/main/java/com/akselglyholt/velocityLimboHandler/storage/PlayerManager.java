@@ -1,12 +1,12 @@
 package com.akselglyholt.velocityLimboHandler.storage;
 
 import com.akselglyholt.velocityLimboHandler.VelocityLimboHandler;
+import com.akselglyholt.velocityLimboHandler.messages.Messages;
 import com.akselglyholt.velocityLimboHandler.misc.MessageFormatter;
 import com.akselglyholt.velocityLimboHandler.misc.Utility;
 import com.velocitypowered.api.proxy.Player;
 import com.velocitypowered.api.proxy.server.RegisteredServer;
 import dev.dejvokep.boostedyaml.route.Route;
-import net.kyori.adventure.text.minimessage.MiniMessage;
 
 import java.util.List;
 import java.util.Map;
@@ -18,7 +18,6 @@ public class PlayerManager {
 
     private final PlayerConnectionState connectionState = new PlayerConnectionState();
     private final ReconnectQueueState reconnectQueueState = new ReconnectQueueState(this::removePlayerState, this::getActivePlayer);
-    private final MiniMessage miniMessage = MiniMessage.miniMessage();
     private static String queuePositionMsg;
 
     public PlayerManager() {
@@ -31,29 +30,69 @@ public class PlayerManager {
     }
 
     public void reloadMessages() {
-        queuePositionMsg = VelocityLimboHandler.getMessageConfig().getString(Route.from("queuePositionJoin"));
+        Messages messages = null;
+        var configManager = VelocityLimboHandler.getConfigManager();
+        if (configManager != null) {
+            messages = configManager.getMessages();
+        }
+        if (messages != null) {
+            queuePositionMsg = messages.raw("queue.joinedPosition");
+        } else {
+            queuePositionMsg = "";
+        }
+        if (Messages.isBlankMessage(queuePositionMsg)) {
+            var messageConfig = VelocityLimboHandler.getMessageConfig();
+            if (messageConfig != null) {
+                queuePositionMsg = messageConfig.getString(Route.from("queuePositionJoin"));
+            }
+        }
     }
 
-    public void addPlayer(Player player, RegisteredServer registeredServer) {
+    /**
+     * Limbo welcome (from messages.yml) plus the "joined queue" position line when the queue is enabled.
+     * Call only after the player is registered for queue routing (see {@link #addPlayer}).
+     */
+    public void sendJoinPlayerMessages(Player player, RegisteredServer registeredServer) {
+        Utility.sendWelcomeMessage(player, null);
+        if (VelocityLimboHandler.isQueueEnabled() && !Messages.isBlankMessage(queuePositionMsg)) {
+            int position = getQueuePosition(player);
+            player.sendMessage(MessageFormatter.formatToComponent(queuePositionMsg, player, position));
+        }
+    }
+
+    /**
+     * Registers the player's reconnect target and enqueues them when the queue is enabled.
+     * When {@code notifyLimboAndQueue} is true, sends limbo welcome and queue join toast immediately;
+     * otherwise use {@link #sendJoinPlayerMessages} from a deferred hook (e.g. after join-message delay).
+     *
+     * @return {@code true} if this call newly registered the player; {@code false} if already registered or auth-blocked
+     */
+    public boolean addPlayer(Player player, RegisteredServer registeredServer, boolean notifyLimboAndQueue) {
         UUID playerId = player.getUniqueId();
         if (connectionState.isRegistered(playerId)) {
-            return;
+            return false;
         }
 
         if (isAuthBlocked(player)) {
-            return;
+            return false;
         }
 
         String serverName = registeredServer.getServerInfo().getName();
         connectionState.registerPlayer(playerId, serverName);
 
-        Utility.sendWelcomeMessage(player, null);
-
         if (VelocityLimboHandler.isQueueEnabled()) {
             reconnectQueueState.enqueue(player, registeredServer);
-            String formattedMessage = MessageFormatter.formatMessage(queuePositionMsg, player);
-            player.sendMessage(miniMessage.deserialize(formattedMessage));
         }
+
+        if (notifyLimboAndQueue) {
+            sendJoinPlayerMessages(player, registeredServer);
+        }
+        return true;
+    }
+
+    /** Same as {@link #addPlayer(Player, RegisteredServer, boolean)} with no limbo welcome / queue join toast. */
+    public boolean addPlayer(Player player, RegisteredServer registeredServer) {
+        return addPlayer(player, registeredServer, false);
     }
 
     public void removePlayer(Player player) {
