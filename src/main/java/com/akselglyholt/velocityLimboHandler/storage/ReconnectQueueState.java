@@ -13,6 +13,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 import java.util.function.Function;
+import java.util.function.Predicate;
 
 final class ReconnectQueueState {
     private static final long POSITION_CACHE_TTL_NANOS = TimeUnit.SECONDS.toNanos(1);
@@ -45,6 +46,10 @@ final class ReconnectQueueState {
     }
 
     Player getNextQueuedPlayer(RegisteredServer server) {
+        return getNextQueuedPlayer(server, id -> false);
+    }
+
+    Player getNextQueuedPlayer(RegisteredServer server, Predicate<UUID> skip) {
         String serverName = server.getServerInfo().getName();
         ServerQueue serverQueue = getServerQueue(serverName);
         if (serverQueue == null) {
@@ -52,7 +57,7 @@ final class ReconnectQueueState {
         }
 
         long beforeVersion = serverQueue.version();
-        Player nextPlayer = serverQueue.getNextActivePlayer(this::getActivePlayer, staleEntryRemover);
+        Player nextPlayer = serverQueue.getNextActivePlayer(this::getActivePlayer, staleEntryRemover, skip);
         if (serverQueue.version() != beforeVersion) {
             invalidatePositionCache(serverName);
         }
@@ -121,6 +126,10 @@ final class ReconnectQueueState {
     }
 
     Player findFirstMaintenanceAllowedPlayer(RegisteredServer server) {
+        return findFirstMaintenanceAllowedPlayer(server, id -> false);
+    }
+
+    Player findFirstMaintenanceAllowedPlayer(RegisteredServer server, Predicate<UUID> skip) {
         String serverName = server.getServerInfo().getName();
         ServerQueue serverQueue = getServerQueue(serverName);
         if (serverQueue == null) {
@@ -134,7 +143,8 @@ final class ReconnectQueueState {
                 player -> player.hasPermission("maintenance.admin")
                         || player.hasPermission("maintenance.bypass")
                         || player.hasPermission("maintenance.singleserver.bypass." + serverName)
-                        || Utility.playerMaintenanceWhitelisted(player)
+                        || Utility.playerMaintenanceWhitelisted(player),
+                skip
         );
         if (serverQueue.version() != beforeVersion) {
             invalidatePositionCache(serverName);

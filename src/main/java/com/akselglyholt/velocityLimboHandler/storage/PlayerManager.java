@@ -11,6 +11,7 @@ import dev.dejvokep.boostedyaml.route.Route;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.function.Predicate;
 
 public class PlayerManager {
     public record QueuedPlayer(UUID uuid, String name) {
@@ -124,6 +125,10 @@ public class PlayerManager {
         return reconnectQueueState.getNextQueuedPlayer(server);
     }
 
+    public Player getNextQueuedPlayer(RegisteredServer server, Predicate<UUID> skip) {
+        return reconnectQueueState.getNextQueuedPlayer(server, skip);
+    }
+
     public boolean hasQueuedPlayers(RegisteredServer server) {
         return reconnectQueueState.hasQueuedPlayers(server);
     }
@@ -177,12 +182,32 @@ public class PlayerManager {
         return VelocityLimboHandler.getPlayerManager().reconnectQueueState.findFirstMaintenanceAllowedPlayer(server);
     }
 
+    public static Player findFirstMaintenanceAllowedPlayer(RegisteredServer server, Predicate<UUID> skip) {
+        return VelocityLimboHandler.getPlayerManager().reconnectQueueState.findFirstMaintenanceAllowedPlayer(server, skip);
+    }
+
     public boolean isPlayerConnecting(Player player) {
         return connectionState.isConnecting(player.getUniqueId());
     }
 
     public void setPlayerConnecting(Player player, Boolean add) {
         connectionState.setConnecting(player.getUniqueId(), add);
+    }
+
+    public boolean isInReconnectBackoff(Player player, long nowMs) {
+        return connectionState.isInBackoff(player.getUniqueId(), nowMs);
+    }
+
+    public boolean isInReconnectBackoff(UUID playerId, long nowMs) {
+        return connectionState.isInBackoff(playerId, nowMs);
+    }
+
+    public void recordReconnectFailure(Player player, long nowMs, long initialMs, long maxMs, double multiplier) {
+        connectionState.recordReconnectFailure(player.getUniqueId(), nowMs, initialMs, maxMs, multiplier);
+    }
+
+    public void clearReconnectBackoff(Player player) {
+        connectionState.clearBackoff(player.getUniqueId());
     }
 
     private void removePlayerState(UUID playerId) {

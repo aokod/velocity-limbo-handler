@@ -31,7 +31,7 @@ public final class RegisterCommand implements SimpleCommand {
             return;
         }
         if (context.authManager().getAccountService().findByUuid(player.getUniqueId())
-                .map(account -> account.premium())
+                .map(account -> account.premium() && account.hasPassword())
                 .orElse(false)) {
             context.sendKey(source, "auth.register.alreadyLinkedPremium");
             return;

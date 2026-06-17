@@ -1,4 +1,4 @@
-file-version: 11
+file-version: 12
 
 # Server configs - These are settings you need to change!
 # The name of the limbo server in your velocity network
@@ -13,6 +13,16 @@ task-interval: 3000 # The time in milliseconds (Default: 3000)
 # How often should the user be notified of their position in the queue
 queue-enabled: true # Should players be reconnected through a queue (Default: true)
 queue-notify-interval: 30 # The time in seconds (Default: 30)
+
+# After a reconnect attempt fails, the player is held off for an exponentially
+# increasing window before the next attempt is allowed so that the backend isn't hammered.
+#   initial-ms - first wait after a failure (Default: 1500)
+#   max-ms     - cap on the wait (Default: 30000)
+#   multiplier - factor applied per consecutive failure (Default: 2.0)
+reconnect-backoff:
+  initial-ms: 1500
+  max-ms: 30000
+  multiplier: 2.0
 
 # Milliseconds to wait after the first ServerPostConnectEvent (backend JoinGame received) before
 # sending this plugin's join-time chat (route greetings and auth prompts). This is the anchor point

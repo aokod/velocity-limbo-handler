@@ -48,6 +48,9 @@ public class ConfigManager {
     private long joinMessageDelayMs;
     private boolean queueEnabled;
     private List<String> disabledCommands;
+    private long reconnectBackoffInitialMs;
+    private long reconnectBackoffMaxMs;
+    private double reconnectBackoffMultiplier;
 
     private String serverName;
     private String defaultServer;
@@ -117,6 +120,14 @@ public class ConfigManager {
         serverName = config.getString(Route.from("server-name"), "Velocity");
         defaultServer = config.getString(Route.from("routing", "default-server"),
                 directConnectServerName == null ? "lobby" : directConnectServerName);
+
+        reconnectBackoffInitialMs = Math.max(0L,
+                config.getInt(Route.from("reconnect-backoff", "initial-ms"), 1500));
+        reconnectBackoffMaxMs = Math.max(reconnectBackoffInitialMs,
+                config.getInt(Route.from("reconnect-backoff", "max-ms"), 30000));
+        double multiplier = config.getDouble(Route.from("reconnect-backoff", "multiplier"), 2.0);
+        if (multiplier < 1.0) multiplier = 1.0;
+        reconnectBackoffMultiplier = multiplier;
     }
 
     public YamlDocument getConfig() { return config; }
@@ -143,6 +154,9 @@ public class ConfigManager {
     public List<String> getDisabledCommands() { return disabledCommands; }
     public String getServerName() { return serverName; }
     public String getDefaultServer() { return defaultServer; }
+    public long getReconnectBackoffInitialMs() { return reconnectBackoffInitialMs; }
+    public long getReconnectBackoffMaxMs() { return reconnectBackoffMaxMs; }
+    public double getReconnectBackoffMultiplier() { return reconnectBackoffMultiplier; }
 
     // ---------------------------------------------------------------------- Storage config
 

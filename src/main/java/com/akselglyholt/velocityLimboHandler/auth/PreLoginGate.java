@@ -181,9 +181,9 @@ public final class PreLoginGate {
                                        String routeLabel, String cacheKey) {
         InboundConnection connection = event.getConnection();
         Optional<Account> dbAccount = repository.findByUsername(username);
-        // "registered" for our purposes means: has a cracked account row on this proxy.
-        // Premium rows are handled elsewhere.
-        boolean registered = dbAccount.map(account -> !account.premium()).orElse(false);
+        // "registered" for our purposes means: a row exists with a password hash. That covers
+        // both plain cracked rows and premium rows that were upgraded via /register.
+        boolean registered = dbAccount.map(Account::hasPassword).orElse(false);
         UUID associatedUuid = dbAccount.map(Account::uuid).orElse(null);
         AuthPolicy.MojangPolicy mojang = policy.mojang();
 
@@ -297,10 +297,12 @@ public final class PreLoginGate {
         if (rules == null) return ConflictDecision.NO_MATCH;
         boolean mojangOwnsName = mojang != null && mojang.premium() && mojang.profile().isPresent();
         boolean dbHit = dbAccount.isPresent();
-        boolean dbCracked = dbAccount.map(account -> !account.premium()).orElse(false);
+        // whenRegisteredCracked fires on any row that has a password hash, including a premium
+        // row that was upgraded via /register (so the holder can fall back to cracked /login).
+        boolean dbRegistered = dbAccount.map(Account::hasPassword).orElse(false);
         boolean dbPremium = dbAccount.map(Account::premium).orElse(false);
 
-        if (dbCracked) {
+        if (dbRegistered) {
             ConflictDecision decision = toDecision(rules.whenRegisteredCracked());
             if (decision != null) return decision;
         }

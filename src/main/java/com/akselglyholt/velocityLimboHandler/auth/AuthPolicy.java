@@ -193,8 +193,9 @@ public record AuthPolicy(
      * offline).
      *
      * <ul>
-     *     <li>{@link #whenRegisteredCracked} - the submitted name already has a
-     *         <em>cracked</em> row in {@code accounts}.</li>
+     *     <li>{@link #whenRegisteredCracked} - the submitted name has a row in
+     *         {@code accounts} with a password hash set. That covers both cracked
+     *         rows and premium rows that were upgraded via {@code /register}.
      *     <li>{@link #whenPremiumNameSeen}   - Mojang owns the name <em>and</em> a
      *         <em>premium</em> row exists for that name on this proxy.</li>
      *     <li>{@link #whenAnyNameSeen}       - any row exists for that name in

@@ -68,12 +68,17 @@ public final class AccountService {
             return RegistrationResult.failure("email-required");
         }
 
+        Optional<Account> existingByUuid = repository.findByUuid(uuid);
+        if (existingByUuid.isPresent()) {
+            Account current = existingByUuid.get();
+            if (current.premium() && !current.hasPassword()) {
+                return upgradePremiumWithPassword(current, password, email, ip, effective);
+            }
+            return RegistrationResult.failure("already-registered");
+        }
         Optional<Account> existing = repository.findByUsername(username);
         if (existing.isPresent()) {
             return RegistrationResult.failure("username-taken");
-        }
-        if (repository.findByUuid(uuid).isPresent()) {
-            return RegistrationResult.failure("already-registered");
         }
         if (isReserved(username)) {
             return RegistrationResult.failure("name-reserved");
@@ -97,6 +102,21 @@ public final class AccountService {
         repository.insert(account);
         repository.logAudit(AuditEvent.REGISTER, uuid, username, ip, null, null);
         return RegistrationResult.success(account);
+    }
+
+    private RegistrationResult upgradePremiumWithPassword(Account current, char[] password,
+                                                          String email, String ip,
+                                                          AuthPolicy effective) {
+        String hash = hashPassword(password, effective.argon2());
+        repository.updatePassword(current.uuid(), hash);
+        String normalizedEmail = (email == null || email.isEmpty()) ? null : email;
+        if (normalizedEmail != null && (current.email() == null || current.email().isEmpty())) {
+            repository.updateEmail(current.uuid(), normalizedEmail);
+        }
+        repository.logAudit(AuditEvent.REGISTER, current.uuid(), current.username(), ip, null,
+                "premium-password-set");
+        Account refreshed = repository.findByUuid(current.uuid()).orElse(current);
+        return RegistrationResult.success(refreshed);
     }
 
     public Account upsertPremium(UUID uuid, String username, String ip) {

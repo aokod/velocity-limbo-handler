@@ -95,9 +95,6 @@ public class ConnectionListener {
                             + player.getUsername() + ": " + exception.getMessage());
                 }
             }
-        }
-
-        if (limbo != null && previousServer != null && Utility.doServerNamesMatch(previousServer, limbo)) {
             VelocityLimboHandler.getPlayerManager().removePlayer(player);
             return;
         }

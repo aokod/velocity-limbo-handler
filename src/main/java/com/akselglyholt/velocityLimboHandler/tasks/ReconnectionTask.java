@@ -12,6 +12,8 @@ import com.velocitypowered.api.proxy.server.RegisteredServer;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.UUID;
+import java.util.function.Predicate;
 
 public class ReconnectionTask implements Runnable {
     private final ProxyServer proxyServer;
@@ -42,20 +44,23 @@ public class ReconnectionTask implements Runnable {
 
         // Loop through all servers, if queue is enabled
         Map<String, Boolean> maintenanceCache = new HashMap<>();
+        long now = System.currentTimeMillis();
+        Predicate<UUID> skipBackoff = id -> playerManager.isInReconnectBackoff(id, now);
 
         if (configManager.isQueueEnabled()) {
             for (RegisteredServer server : proxyServer.getAllServers()) {
                 // Check if the server is in Maintenance mode
                 if (isServerInMaintenance(server, maintenanceCache)) {
                     // Is in Maintenance mode, so find first player in queue that can join
-                    Player whitelistedPlayer = PlayerManager.findFirstMaintenanceAllowedPlayer(server);
+                    Player whitelistedPlayer = PlayerManager.findFirstMaintenanceAllowedPlayer(server, skipBackoff);
 
                     if (whitelistedPlayer != null && whitelistedPlayer.isActive()) {
                         reconnectHandler.reconnectPlayer(whitelistedPlayer);
                     }
                 } else {
                     // Is not in Maintenance mode, so carry on with normal queue.
-                    Player nextPlayer = playerManager.getNextQueuedPlayer(server);
+                    // Skip players currently in backoff so a stuck head does not block the rest.
+                    Player nextPlayer = playerManager.getNextQueuedPlayer(server, skipBackoff);
                     if (nextPlayer == null) {
                         continue;
                     }
@@ -65,6 +70,7 @@ public class ReconnectionTask implements Runnable {
             }
         } else {
             for (Player player : connectedPlayers) {
+                if (playerManager.isInReconnectBackoff(player, now)) continue;
                 if (!playerManager.hasConnectionIssue(player) && player.isActive()) {
                     // Check if the server is in maintenance mode
                     RegisteredServer previousServer = playerManager.getPreviousServer(player);

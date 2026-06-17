@@ -66,8 +66,15 @@ final class ServerQueue {
     }
 
     Player getNextActivePlayer(Function<UUID, Player> activePlayerResolver, Consumer<UUID> staleEntryRemover) {
+        return getNextActivePlayer(activePlayerResolver, staleEntryRemover, id -> false);
+    }
+
+    Player getNextActivePlayer(Function<UUID, Player> activePlayerResolver,
+                               Consumer<UUID> staleEntryRemover,
+                               Predicate<UUID> skip) {
         Objects.requireNonNull(activePlayerResolver, "activePlayerResolver");
         Objects.requireNonNull(staleEntryRemover, "staleEntryRemover");
+        Objects.requireNonNull(skip, "skip");
 
         List<UUID> staleEntries = new ArrayList<>();
         Player nextPlayer = null;
@@ -80,15 +87,20 @@ final class ServerQueue {
                 while (iterator.hasNext()) {
                     UUID playerId = iterator.next();
                     Player player = activePlayerResolver.apply(playerId);
-                    if (player != null) {
-                        nextPlayer = player;
-                        break;
+                    if (player == null) {
+                        iterator.remove();
+                        tierByPlayer.remove(playerId);
+                        staleEntries.add(playerId);
+                        mutated = true;
+                        continue;
                     }
 
-                    iterator.remove();
-                    tierByPlayer.remove(playerId);
-                    staleEntries.add(playerId);
-                    mutated = true;
+                    if (skip.test(playerId)) {
+                        continue;
+                    }
+
+                    nextPlayer = player;
+                    break;
                 }
 
                 if (nextPlayer != null) {
@@ -222,9 +234,17 @@ final class ServerQueue {
     Player findFirstActiveMatching(Function<UUID, Player> activePlayerResolver,
                                    Consumer<UUID> staleEntryRemover,
                                    Predicate<Player> matcher) {
+        return findFirstActiveMatching(activePlayerResolver, staleEntryRemover, matcher, id -> false);
+    }
+
+    Player findFirstActiveMatching(Function<UUID, Player> activePlayerResolver,
+                                   Consumer<UUID> staleEntryRemover,
+                                   Predicate<Player> matcher,
+                                   Predicate<UUID> skip) {
         Objects.requireNonNull(activePlayerResolver, "activePlayerResolver");
         Objects.requireNonNull(staleEntryRemover, "staleEntryRemover");
         Objects.requireNonNull(matcher, "matcher");
+        Objects.requireNonNull(skip, "skip");
 
         List<UUID> staleEntries = new ArrayList<>();
         Player matchedPlayer = null;
@@ -242,6 +262,10 @@ final class ServerQueue {
                         tierByPlayer.remove(playerId);
                         staleEntries.add(playerId);
                         mutated = true;
+                        continue;
+                    }
+
+                    if (skip.test(playerId)) {
                         continue;
                     }
 

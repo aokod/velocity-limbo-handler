@@ -38,6 +38,8 @@ public class ReconnectHandler {
 
         if (playerManager.isPlayerConnecting(player)) return false;
 
+        if (playerManager.isInReconnectBackoff(player, System.currentTimeMillis())) return false;
+
         playerManager.setPlayerConnecting(player, true);
 
         Messages messages = configManager.getMessages();
@@ -82,9 +84,12 @@ public class ReconnectHandler {
             player.createConnectionRequest(previousServer).connect().whenComplete(((result, connectionThrowable) -> {
                 playerManager.setPlayerConnecting(player, false);
 
+                if (!player.isActive()) return;
+
                 if (result.isSuccessful()) {
                     Utility.logInformational(String.format("Successfully reconnected %s to %s", player.getUsername(), previousServer.getServerInfo().getName()));
                     playerManager.removePlayerIssue(player);
+                    playerManager.clearReconnectBackoff(player);
                     return;
                 }
 
@@ -108,6 +113,8 @@ public class ReconnectHandler {
 
                     if (playerConnectIssue(player, combinedErrorMessage, messages)) return;
 
+                    recordBackoff(player);
+
                     String detail = errorMessage.isEmpty() ? reasonFromComponent : errorMessage;
                     Component fallback = messages.parseResolved("&cFailed to connect.");
                     player.sendMessage(messages.disconnect(fallback, "queue.connectFailedKick",
@@ -120,15 +127,27 @@ public class ReconnectHandler {
 
                         if (playerConnectIssue(player, reason, messages)) return;
 
+                        recordBackoff(player);
+
                         Component fallback = messages.parseResolved("&cFailed to connect.");
                         player.sendMessage(messages.disconnect(fallback, "queue.connectFailedKick",
                                 Messages.ph("reason", reason)));
+                    } else {
+                        recordBackoff(player);
                     }
                 }
             }));
         });
 
         return true;
+    }
+
+    private void recordBackoff(Player player) {
+        playerManager.recordReconnectFailure(player,
+                System.currentTimeMillis(),
+                configManager.getReconnectBackoffInitialMs(),
+                configManager.getReconnectBackoffMaxMs(),
+                configManager.getReconnectBackoffMultiplier());
     }
 
     private boolean playerConnectIssue(Player player, String reason, Messages messages) {
