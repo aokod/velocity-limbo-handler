@@ -48,6 +48,7 @@ public final class PreLoginGate {
     private final AccountService accountService;
     private final MojangLookup mojangLookup;
     private final GamertagGenerator gamertagGenerator;
+    private final SourceGamertagGenerator sourceGenerator;
     private final AuthRouteTable routeTable;
     private final Map<String, String> hostnameToServer;
     private final ProxyServer proxy;
@@ -220,7 +221,8 @@ public final class PreLoginGate {
                 return;
             }
             case RENAME -> {
-                String target = gamertagGenerator.generateUnique(candidate -> false);
+                String signal = renameSignal(connection);
+                String target = sourceGenerator.generate(username, signal);
                 event.setResult(PreLoginEvent.PreLoginComponentResult.forceOfflineMode());
                 // A rewrite implies the client is presenting someone else's name - this
                 // is always a "cracked-on-premium-name" intent from the protocol's view.
@@ -406,6 +408,46 @@ public final class PreLoginGate {
         } catch (Exception exception) {
             return null;
         }
+    }
+
+    /**
+     * Persistent per-client identity token.
+	 * Prefers the Eagler HTTP cookie when present.  If not, falls back to a hashed IP subnet
+     * HTTP cookie when present (stable across browser sessions). Falls back to a hashed IP
+     * {@code /24} for IPv4, {@code /48} for IPv6.  Returns {@code null} when neither source yields anything.
+     */
+    String renameSignal(InboundConnection connection) {
+        if (connection == null) return null;
+        if (eaglerIntegration != null) {
+            Optional<String> cookie = eaglerIntegration.getCookie(connection);
+            if (cookie.isPresent()) return "eagler:" + cookie.get();
+        }
+        return ipSubnetSignal(connection.getRemoteAddress());
+    }
+
+    static String ipSubnetSignal(InetSocketAddress address) {
+        if (address == null) return null;
+        java.net.InetAddress inet = address.getAddress();
+        if (inet == null) return null;
+        byte[] raw = inet.getAddress();
+        if (raw == null) return null;
+        int prefixBytes;
+        String tag;
+        if (raw.length == 4) {
+            prefixBytes = 3;        // /24
+            tag = "ip4";
+        } else if (raw.length == 16) {
+            prefixBytes = 6;        // /48
+            tag = "ip6";
+        } else {
+            return null;
+        }
+        StringBuilder hex = new StringBuilder(tag.length() + 1 + prefixBytes * 2);
+        hex.append(tag).append(':');
+        for (int i = 0; i < prefixBytes; i++) {
+            hex.append(String.format("%02x", raw[i]));
+        }
+        return hex.toString();
     }
 
     public LoginIntent consumeIntent(InetSocketAddress address, String username) {

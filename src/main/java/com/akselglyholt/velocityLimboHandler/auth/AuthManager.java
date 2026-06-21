@@ -333,6 +333,10 @@ public final class AuthManager implements AutoCloseable {
         rememberPrompted.remove(uuid);
     }
 
+    static boolean disconnectOwnsSession(Player disconnecting, Player active) {
+        return active == null || active == disconnecting;
+    }
+
     // ---------------------------------------------------------------------- State transitions
 
     public void markAuthenticated(Player player, boolean promptRememberMe) {

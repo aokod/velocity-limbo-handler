@@ -8,8 +8,8 @@ import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.util.Optional;
 import java.util.UUID;
-import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentMap;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
@@ -28,9 +28,10 @@ public final class EaglerIntegration {
 
     private final ConcurrentHashMap<Class<?>, Method> instanceCache = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<Class<?>, Method> getPlayerCache = new ConcurrentHashMap<>();
-    private final ConcurrentHashMap<Class<?>, Method> getCookieCache = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<Class<?>, Method> isEaglerCache = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<Class<?>, Method> getChannelCache = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<Class<?>, Field> playerChannelFieldCache = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<Class<?>, Field> headerCookieFieldCache = new ConcurrentHashMap<>();
     private volatile Object pipelineDataKey;
 
     public EaglerIntegration(ProxyServer proxy, Logger logger) {
@@ -61,17 +62,10 @@ public final class EaglerIntegration {
     public Optional<String> getCookie(Player player) {
         if (!available || player == null) return Optional.empty();
         try {
-            Object handle = resolvePlayer(player);
-            if (handle == null) return Optional.empty();
-            Method getCookie = getCookieCache.computeIfAbsent(handle.getClass(), cls -> findMethod(cls, "getCookie"));
-            if (getCookie == null) return Optional.empty();
-            Object raw = getCookie.invoke(handle);
-            if (raw == null) return Optional.empty();
-            String value = raw.toString();
-            if (value.isEmpty()) return Optional.empty();
-            return Optional.of(value);
+            Object pipelineData = pipelineDataFor(player);
+            return readHeaderCookie(pipelineData, headerCookieFieldCache);
         } catch (Exception exception) {
-            logger.log(Level.FINE, "EaglerIntegration.getCookie failed", exception);
+            logger.log(Level.FINE, "EaglerIntegration.getCookie(Player) failed", exception);
             return Optional.empty();
         }
     }
@@ -83,40 +77,96 @@ public final class EaglerIntegration {
     public void rewriteEaglerUUID(InboundConnection connection, UUID newUuid) {
         if (!available || connection == null) return;
         try {
-            Method getChannel = getChannelCache.computeIfAbsent(connection.getClass(), cls -> {
-                try {
-                    Method m = cls.getDeclaredMethod("getChannel");
-                    m.setAccessible(true);
-                    return m;
-                } catch (Exception e) {
-                    return null;
-                }
-            });
-            if (getChannel == null) return;
-            Object channel = getChannel.invoke(connection);
-            if (channel == null) return;
-
-            if (pipelineDataKey == null) {
-                Class<?> pipelineAttributesClass = Class.forName("net.lax1dude.eaglercraft.backend.server.adapter.PipelineAttributes");
-                Method pipelineDataMethod = pipelineAttributesClass.getDeclaredMethod("pipelineData");
-                pipelineDataKey = pipelineDataMethod.invoke(null);
-            }
-
-            Class<?> channelClass = Class.forName("io.netty.channel.Channel");
-            Class<?> attributeKeyClass = Class.forName("io.netty.util.AttributeKey");
-            Method attrMethod = channelClass.getMethod("attr", attributeKeyClass);
-            Object attribute = attrMethod.invoke(channel, pipelineDataKey);
-
-            Method getMethod = attribute.getClass().getMethod("get");
-            Object pipelineData = getMethod.invoke(attribute);
-
-            if (pipelineData != null) {
-                Field uuidField = pipelineData.getClass().getField("uuid");
-                uuidField.set(pipelineData, newUuid);
-            }
+            Object pipelineData = pipelineDataFor(connection);
+            if (pipelineData == null) return;
+            Field uuidField = pipelineData.getClass().getField("uuid");
+            uuidField.set(pipelineData, newUuid);
         } catch (Exception exception) {
             logger.log(Level.FINE, "EaglerIntegration.rewriteEaglerUUID failed", exception);
         }
+    }
+
+    public Optional<String> getCookie(InboundConnection connection) {
+        if (!available || connection == null) return Optional.empty();
+        try {
+            Object pipelineData = pipelineDataFor(connection);
+            return readHeaderCookie(pipelineData, headerCookieFieldCache);
+        } catch (Exception exception) {
+            logger.log(Level.FINE, "EaglerIntegration.getCookie(InboundConnection) failed", exception);
+            return Optional.empty();
+        }
+    }
+
+    static Optional<String> readHeaderCookie(Object source, ConcurrentMap<Class<?>, Field> cache) {
+        if (source == null) return Optional.empty();
+        Field field = cache.computeIfAbsent(source.getClass(), cls -> findField(cls, "headerCookie"));
+        if (field == null) return Optional.empty();
+        try {
+            Object raw = field.get(source);
+            if (raw == null) return Optional.empty();
+            String value = raw.toString();
+            if (value.isEmpty()) return Optional.empty();
+            return Optional.of(value);
+        } catch (IllegalAccessException exception) {
+            return Optional.empty();
+        }
+    }
+
+    private Object pipelineDataFor(InboundConnection connection) throws Exception {
+        Method getChannel = getChannelCache.computeIfAbsent(connection.getClass(), cls -> {
+            try {
+                Method m = cls.getDeclaredMethod("getChannel");
+                m.setAccessible(true);
+                return m;
+            } catch (Exception e) {
+                return null;
+            }
+        });
+        if (getChannel == null) return null;
+        Object channel = getChannel.invoke(connection);
+        return pipelineDataForChannel(channel);
+    }
+
+    private Object pipelineDataFor(Player player) throws Exception {
+        Object handle = resolvePlayer(player);
+        if (handle == null) return null;
+        Field channelField = playerChannelFieldCache.computeIfAbsent(handle.getClass(),
+                cls -> findField(cls, "channel"));
+        if (channelField == null) return null;
+        Object channel = channelField.get(handle);
+        return pipelineDataForChannel(channel);
+    }
+
+    /** Walks {@code channel.attr(PipelineAttributes.pipelineData()).get()}. */
+    private Object pipelineDataForChannel(Object channel) throws Exception {
+        if (channel == null) return null;
+
+        if (pipelineDataKey == null) {
+            Class<?> pipelineAttributesClass = Class.forName("net.lax1dude.eaglercraft.backend.server.adapter.PipelineAttributes");
+            Method pipelineDataMethod = pipelineAttributesClass.getDeclaredMethod("pipelineData");
+            pipelineDataKey = pipelineDataMethod.invoke(null);
+        }
+
+        Class<?> channelClass = Class.forName("io.netty.channel.Channel");
+        Class<?> attributeKeyClass = Class.forName("io.netty.util.AttributeKey");
+        Method attrMethod = channelClass.getMethod("attr", attributeKeyClass);
+        Object attribute = attrMethod.invoke(channel, pipelineDataKey);
+
+        Method getMethod = attribute.getClass().getMethod("get");
+        return getMethod.invoke(attribute);
+    }
+
+    private static Field findField(Class<?> cls, String name) {
+        for (Class<?> c = cls; c != null && c != Object.class; c = c.getSuperclass()) {
+            try {
+                Field f = c.getDeclaredField(name);
+                f.setAccessible(true);
+                return f;
+            } catch (NoSuchFieldException ignored) {
+                // walk up
+            }
+        }
+        return null;
     }
 
     private Object resolvePlayer(Player player) throws Exception {

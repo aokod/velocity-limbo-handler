@@ -5,6 +5,7 @@ import com.akselglyholt.velocityLimboHandler.auth.AuthManager;
 import com.akselglyholt.velocityLimboHandler.auth.AuthPolicy;
 import com.akselglyholt.velocityLimboHandler.auth.AuthRouteTable;
 import com.akselglyholt.velocityLimboHandler.auth.EaglerIntegration;
+import com.akselglyholt.velocityLimboHandler.auth.SourceGamertagGenerator;
 import com.akselglyholt.velocityLimboHandler.auth.GamertagGenerator;
 import com.akselglyholt.velocityLimboHandler.auth.MojangLookup;
 import com.akselglyholt.velocityLimboHandler.auth.PreLoginGate;
@@ -93,6 +94,7 @@ public class VelocityLimboHandler {
     private MojangLookup mojangLookup;
     private TotpService totpService;
     private GamertagGenerator gamertagGenerator;
+    private SourceGamertagGenerator sourceGamertagGenerator;
     private EaglerIntegration eaglerIntegration;
     private PreLoginGate preLoginGate;
     private AuthCommandContext authCommandContext;
@@ -155,13 +157,16 @@ public class VelocityLimboHandler {
         this.sessionManager = new SessionManager(accountRepository);
         this.totpService = new TotpService();
         this.gamertagGenerator = new GamertagGenerator(accountRepository);
+        this.sourceGamertagGenerator = new SourceGamertagGenerator(
+                accountRepository, gamertagGenerator);
         // Mojang HTTP client uses the default route's cache/timeout; per-route gates
         // (enabled, enforce-premium, fallback) are applied inside PreLoginGate.
         this.mojangLookup = new MojangLookup(defaultPolicy.mojang().cacheDuration(),
                 defaultPolicy.mojang().timeoutMs(), logger);
         this.eaglerIntegration = new EaglerIntegration(proxyServer, logger);
         this.preLoginGate = new PreLoginGate(accountRepository, accountService, mojangLookup,
-                gamertagGenerator, authRoutes, configManager.getHostnameRoutes(), proxyServer,
+                gamertagGenerator, sourceGamertagGenerator, authRoutes,
+                configManager.getHostnameRoutes(), proxyServer,
                 eaglerIntegration, configManager.getMessages(), logger);
 
         authManager = new AuthManager(this, proxyServer, reconnectBlocker, accountService, sessionManager,
